@@ -210,7 +210,7 @@ For ESP-IDF builds, the script reads `build/flasher_args.json` and copies all fl
 - `LittleFS.bin` for littlefs/spiffs/fatfs images when a matching build artifact is found, including images named after their partition label (for example `bootfs.bin`)
 - other paths are mapped to `firmware.bin` when appropriate
 
-It also adds an optional filesystem image when one is found in the build directory and a partition offset is available.
+It also adds an optional filesystem image when one is found in the build directory and a partition offset is available. Besides the filename patterns (`*littlefs*.bin`, `*spiffs*.bin`, `*fatfs*.bin`), the script also resolves filesystem images through the partition table: a partition with a littlefs/spiffs/fatfs subtype is looked up as `<partition-label>.bin` in the build directory. This covers images built without `FLASH_IN_PROJECT`, which never appear in `flasher_args.json` (for example `storage.bin`); they are renamed to `LittleFS.bin` and flashed at their own partition offset.
 
 ## Build log generation
 
