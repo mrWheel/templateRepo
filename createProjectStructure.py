@@ -14,7 +14,7 @@ import os
 import urllib.request
 from pathlib import Path
 
-scriptVersion = "v2.10 (2026-12-10)"
+scriptVersion = "v2.11 (2026-12-29)"
 configFilePath = Path("~/.ssh/createProjectStructure.json").expanduser()
 defaultsMarkerName = ".createProjectStructure-defaults.json"
 
@@ -677,6 +677,14 @@ def copyIfExists(source: Path, destination: Path) -> bool:
     return False
 
 
+#-- The .elf file is needed to decode a coredump of this exact firmware.
+#-- It is published next to firmware.bin but is never flashed.
+def copyElfFile(source: Path, targetVersionDir: Path, logLines: list[str]) -> None:
+    if not copyIfExists(source, targetVersionDir / "firmware.elf"):
+        raise RuntimeError(f"ELF file not found: {source}")
+    logLines.append(f"Using ELF source: {source}")
+
+
 def collectAndCopyArtifacts(
     projectRoot: Path,
     workspaceDir: Path,
@@ -702,6 +710,7 @@ def collectAndCopyArtifacts(
         raise RuntimeError(f"firmware.bin not found for env '{envName}'")
 
     shutil.copy2(required, targetVersionDir / "firmware.bin")
+    copyElfFile(buildDir / "firmware.elf", targetVersionDir, logLines)
 
     optionalFiles = [
         "boot_app0.bin",
@@ -1009,6 +1018,23 @@ def detectEspIdfTarget(buildDir: Path, flasherArgs: dict) -> str:
     return "esp32"
 
 
+#-- Locate the application .elf; the bootloader has its own, which is not wanted.
+def findEspIdfElf(buildDir: Path, flasherArgs: dict) -> Path:
+    descriptionPath = buildDir / "project_description.json"
+    if descriptionPath.is_file():
+        try:
+            description = json.loads(descriptionPath.read_text(encoding="utf-8"))
+            appElf = description.get("app_elf")
+            if isinstance(appElf, str) and appElf.strip():
+                return resolveEspIdfBuildFile(buildDir, appElf)
+        except (OSError, json.JSONDecodeError):
+            pass
+    appFile = flasherArgs.get("app", {}).get("file")
+    if isinstance(appFile, str) and appFile.strip():
+        return resolveEspIdfBuildFile(buildDir, appFile).with_suffix(".elf")
+    raise RuntimeError(f"Cannot determine the application ELF file in {buildDir}")
+
+
 def findEspIdfPartitionsCsv(projectPath: Path, buildDir: Path) -> Path | None:
     candidates = [
         buildDir / "partition_table" / "partition-table.csv",
@@ -1157,6 +1183,7 @@ def buildEspIdfProject(projectPath: Path, targetProjectDir: Path, version: str) 
     boardName = detectEspIdfTarget(buildDir, flasherArgs)
     targetVersionDir = targetProjectDir / boardName / version
     targetVersionDir.mkdir(parents=True, exist_ok=True)
+    copyElfFile(findEspIdfElf(buildDir, flasherArgs), targetVersionDir, logLines)
 
     partitionsCsvSource = findEspIdfPartitionsCsv(projectPath, buildDir)
     partitions: dict[str, dict[str, str]] = {}
