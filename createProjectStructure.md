@@ -9,7 +9,7 @@ This document reflects the current implementation in `createProjectStructure.py`
 - build a project and collect artifacts for deployment, or
 - validate an existing local `projects/` tree and sync it to AWS with `rsync`.
 
-The script version currently reported in source is `v2.7 (2026-08-12)`.
+The script version currently reported in source is `v2.11 (2026-12-29)`.
 
 ## Supported project types
 
@@ -123,6 +123,7 @@ For PlatformIO, each environment produces a versioned artifact directory.
 Typical files inside a version directory include:
 
 - `firmware.bin` (required)
+- `firmware.elf` (required, see "ELF file for coredump analysis")
 - `flash.json`
 - `build_log.md`
 - optional files such as `bootloader.bin`, `partitions.bin`, `boot_app0.bin`, `partitions.csv`, `ldscript.ld`, `LittleFS.bin`, etc.
@@ -134,6 +135,15 @@ For ESP-IDF, the target directory is:
 - `projects/<project-name>/<board-name>/<version>/`
 
 Where board name is derived from the flashed target metadata (`project_description.json` -> `target`, or `flasher_args.json` -> `extra_esptool_args.chip`, otherwise `esp32`).
+
+### ELF file for coredump analysis
+
+A `coredump.bin` can only be decoded with the `.elf` file of the exact firmware that produced it. For both PlatformIO and ESP-IDF builds (ESP32 and ESP8266), the application `.elf` is stored as `firmware.elf` next to `firmware.bin`, and is uploaded with it by `--sync-aws` and `--only-sync-aws`. It is not listed in `flash.json`, so it is never flashed. A build without an `.elf` file is an error.
+
+- PlatformIO: `<build-dir>/firmware.elf`
+- ESP-IDF: `app_elf` from `build/project_description.json`, otherwise the application image name from `flasher_args.json` with the `.elf` extension
+
+The `.elf` file is publicly downloadable from the server, like the other artifacts. It contains symbol names and local source paths.
 
 ## PlatformIO artifact collection
 
